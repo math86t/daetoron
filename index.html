@@ -227,7 +227,7 @@ window.FIREBASE_CONFIG = {
     var t = $('tabs'); t.textContent = '';
     Object.keys(T).forEach(function (k) {
       var b = h('button', { type: 'button', class: 'tab', role: 'tab', 'aria-selected': String(k === topic), text: T[k].tab });
-      b.addEventListener('click', function () { topic = k; try { location.hash = k; } catch (e) {} if (mode === 'screen' && fdb) fdb.ref('control/topic').set(k); renderAll(); });
+      b.addEventListener('click', function () { topic = k; try { location.hash = k; } catch (e) {} if ((mode === 'screen' || seat === 'host') && fdb) fdb.ref('control/topic').set(k); renderAll(); });
       t.appendChild(b);
     });
   }
