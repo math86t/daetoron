@@ -89,6 +89,10 @@ input[type=text] { min-height: 48px; resize: none; }
 .line { overflow-wrap: anywhere; white-space: pre-wrap; }
 .line + .line { margin-top: 6px; }
 .tag { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; margin-right: 6px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.reset { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.reset .row2 { display: flex; gap: 8px; margin-top: 8px; }
+.reset .warnline { color: var(--warn); font-weight: 700; }
+.btn.danger { border-color: var(--warn); color: var(--warn); }
 .q { font-size: 0.88rem; color: var(--muted); margin-bottom: 6px; }
 .line.none { color: var(--muted); }
 .empty { padding: 14px; color: var(--muted); font-size: 0.95rem; }
@@ -182,7 +186,7 @@ window.FIREBASE_CONFIG = {
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
   var topic = 'poem', mode = 'input', seat = null, docs = {}, db = null, col = null, canWrite = null, connected = false;
-  var pending = {}, timers = {}, writing = {};
+  var pending = {}, timers = {}, writing = {}, fdb = null;
   var hash = (location.hash || '').replace('#', '');
   if (T[hash]) topic = hash;
   seat = store('dtr-seat') || null;
@@ -223,7 +227,7 @@ window.FIREBASE_CONFIG = {
     var t = $('tabs'); t.textContent = '';
     Object.keys(T).forEach(function (k) {
       var b = h('button', { type: 'button', class: 'tab', role: 'tab', 'aria-selected': String(k === topic), text: T[k].tab });
-      b.addEventListener('click', function () { topic = k; try { location.hash = k; } catch (e) {} renderAll(); });
+      b.addEventListener('click', function () { topic = k; try { location.hash = k; } catch (e) {} if (mode === 'screen' && fdb) fdb.ref('control/topic').set(k); renderAll(); });
       t.appendChild(b);
     });
   }
@@ -253,6 +257,31 @@ window.FIREBASE_CONFIG = {
     return h('div', null, [h('label', { for: idv, text: label }), el]);
   }
 
+  function resetControl() {
+    var box = h('div', { class: 'reset' });
+    function idle() {
+      box.textContent = '';
+      var b = h('button', { type: 'button', class: 'btn danger', text: '전체 초기화' });
+      b.disabled = !fdb;
+      b.addEventListener('click', ask);
+      box.appendChild(b);
+    }
+    function ask() {
+      box.textContent = '';
+      box.appendChild(h('div', { class: 'warnline', text: '모든 입력 내용이 삭제됩니다. 정말 지울까요?' }));
+      var yes = h('button', { type: 'button', class: 'btn danger', text: '삭제' });
+      var no = h('button', { type: 'button', class: 'btn', text: '취소' });
+      no.addEventListener('click', idle);
+      yes.addEventListener('click', function () {
+        Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
+        pending = {};
+        fdb.ref('board').remove().then(function () { docs = {}; renderAll(); }, function () { box.textContent = '삭제하지 못했습니다. 연결을 확인해 주세요.'; });
+      });
+      box.appendChild(h('div', { class: 'row2' }, [yes, no]));
+    }
+    idle();
+    return box;
+  }
   function inputPanel() {
     var cfg = T[topic];
     var p = h('section', { class: 'panel' });
@@ -282,6 +311,7 @@ window.FIREBASE_CONFIG = {
       }
     }
     p.appendChild(f);
+    if (s.role === 'host') p.appendChild(resetControl());
     p.appendChild(h('div', { class: 'saved', id: 'saved', 'aria-live': 'polite' }));
     return p;
   }
@@ -396,9 +426,10 @@ window.FIREBASE_CONFIG = {
   } else {
     try {
       firebase.initializeApp(cfg);
-      var fdb = firebase.database();
+      fdb = firebase.database();
       db = fdb; canWrite = true;
       col = { doc: function (id) { return { set: function (body) { return fdb.ref('board/' + id).set(body); } }; } };
+      fdb.ref('control/topic').on('value', function (s) { var k = s.val(); if (k && T[k] && k !== topic && mode === 'input') { topic = k; try { location.hash = k; } catch (e) {} renderAll(); } });
       fdb.ref('.info/connected').on('value', function (s) { if (!s.val()) $('status').textContent = '연결 끊김 · 다시 연결 중…'; });
       fdb.ref('board').on('value', function (snap) {
         connected = true; clearTimeout(loadTimer);
